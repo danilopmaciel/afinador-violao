@@ -87,6 +87,9 @@
   let lastCents = 0;
   let smoothedFreq = null;
   let lastDetectionTime = 0;
+  let noiseFloor = 0.012;
+  let lastCandidateFreq = null;
+  let stableFrames = 0;
 
   // Áudio
   let audioCtx = null;
@@ -472,7 +475,7 @@
     updateTargetPill();
   }
 
-  // Algoritmo YIN para detecção precisa de frequência fundamental (55 Hz - 500 Hz)
+  // Algoritmo YIN com gate adaptativo de ruído e foco no timbre harmônico do violão (55 Hz - 500 Hz)
   function detectPitchYIN(buffer, sampleRate) {
     const size = buffer.length;
     let rms = 0;
@@ -480,7 +483,13 @@
       rms += buffer[i] * buffer[i];
     }
     rms = Math.sqrt(rms / size);
-    if (rms < 0.012) return null;
+
+    // Gate adaptativo: exige sinal claramente acima do ruído ambiente
+    const gateThreshold = Math.max(0.02, noiseFloor * 2.1);
+    if (rms < gateThreshold) {
+      noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+      return null;
+    }
 
     const halfSize = Math.floor(size / 2);
     const minTau = Math.floor(sampleRate / 500);
@@ -505,7 +514,8 @@
       cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
     }
 
-    const threshold = 0.16;
+    // Limiar rígido de periodicidade (timbre musical limpo vs ruído/voz)
+    const threshold = 0.13;
     let tauEstimate = -1;
     for (let tau = minTau; tau <= maxTau; tau++) {
       if (cmndf[tau] < threshold) {
@@ -517,16 +527,10 @@
       }
     }
 
-    // Fallback: menor vale global se não cruzar o limiar
     if (tauEstimate === -1) {
-      let minVal = 1;
-      for (let tau = minTau; tau <= maxTau; tau++) {
-        if (cmndf[tau] < minVal) {
-          minVal = cmndf[tau];
-          tauEstimate = tau;
-        }
-      }
-      if (minVal > 0.35) return null;
+      // Sinal sem periodicidade clara (ruído de fundo / fala): atualiza piso de ruído e descarta
+      noiseFloor = noiseFloor * 0.94 + Math.min(rms, 0.04) * 0.06;
+      return null;
     }
 
     // Interpolação parabólica para precisão sub-amostra
@@ -631,29 +635,51 @@
     if (!isListening || !analyser) return;
 
     analyser.getFloatTimeDomainData(timeBuffer);
-    const rawFreq = detectPitchYIN(timeBuffer, audioCtx.sampleRate);
+    let rawFreq = detectPitchYIN(timeBuffer, audioCtx.sampleRate);
 
     const now = performance.now();
     if (rawFreq) {
-      // Suavização exponencial evitando saltos bruscos
-      if (!smoothedFreq || Math.abs(1200 * Math.log2(rawFreq / smoothedFreq)) > 180) {
-        smoothedFreq = rawFreq;
-      } else {
-        smoothedFreq = smoothedFreq * 0.72 + rawFreq * 0.28;
+      // No modo Corda Fixa, corrige caso o 2º harmônico do violão seja captado mais forte que a fundamental
+      if (mode === 'manual') {
+        const targetFreq = getActiveString().freq;
+        const octaveCents = Math.abs(1200 * Math.log2((rawFreq / 2) / targetFreq));
+        if (octaveCents < 120) {
+          rawFreq = rawFreq / 2;
+        }
       }
-      lastDetectionTime = now;
-      updateMeterUI(smoothedFreq);
-    } else if (now - lastDetectionTime > 1200 && tuningState !== 'idle') {
-      smoothedFreq = null;
-      tuningState = 'idle';
-      gaugeNeedle.setAttribute('transform', 'rotate(0 160 156)');
-      tuningFeedbackEl.classList.remove('in-tune', 'flat', 'sharp');
-      tuningFeedbackEl.textContent = 'Toque uma corda...';
-      detectedFreqEl.textContent = '-- Hz';
-      centsDisplayEl.textContent = '-- cents';
-      updateTargetPill();
-      renderStringsGrid();
-      renderGuitarSvg();
+
+      // Exige 2 quadros consecutivos estáveis para ignorar estalos e ruídos curtos
+      if (lastCandidateFreq && Math.abs(1200 * Math.log2(rawFreq / lastCandidateFreq)) < 45) {
+        stableFrames++;
+      } else {
+        stableFrames = 1;
+      }
+      lastCandidateFreq = rawFreq;
+
+      if (stableFrames >= 2) {
+        if (!smoothedFreq || Math.abs(1200 * Math.log2(rawFreq / smoothedFreq)) > 180) {
+          smoothedFreq = rawFreq;
+        } else {
+          smoothedFreq = smoothedFreq * 0.74 + rawFreq * 0.26;
+        }
+        lastDetectionTime = now;
+        updateMeterUI(smoothedFreq);
+      }
+    } else {
+      stableFrames = 0;
+      lastCandidateFreq = null;
+      if (now - lastDetectionTime > 1200 && tuningState !== 'idle') {
+        smoothedFreq = null;
+        tuningState = 'idle';
+        gaugeNeedle.setAttribute('transform', 'rotate(0 160 156)');
+        tuningFeedbackEl.classList.remove('in-tune', 'flat', 'sharp');
+        tuningFeedbackEl.textContent = 'Toque uma corda...';
+        detectedFreqEl.textContent = '-- Hz';
+        centsDisplayEl.textContent = '-- cents';
+        updateTargetPill();
+        renderStringsGrid();
+        renderGuitarSvg();
+      }
     }
 
     rafId = requestAnimationFrame(processAudioLoop);
@@ -674,14 +700,37 @@
       analyser.fftSize = 4096;
       timeBuffer = new Float32Array(analyser.fftSize);
 
+      // Cadeia de filtros focada no timbre do violão (corta graves <65Hz, zumbido 60Hz e chiados >1000Hz)
+      const highpass = audioCtx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 65;
+      highpass.Q.value = 0.7;
+
+      const notch60 = audioCtx.createBiquadFilter();
+      notch60.type = 'notch';
+      notch60.frequency.value = 60;
+      notch60.Q.value = 4.0;
+
+      const lowpass = audioCtx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 1000;
+      lowpass.Q.value = 0.7;
+
       micSource = audioCtx.createMediaStreamSource(micStream);
-      micSource.connect(analyser);
+      micSource.connect(highpass);
+      highpass.connect(notch60);
+      notch60.connect(lowpass);
+      lowpass.connect(analyser);
+
+      noiseFloor = 0.012;
+      stableFrames = 0;
+      lastCandidateFreq = null;
 
       isListening = true;
       micToggleBtn.textContent = '⏹️ Desativar Microfone';
       micToggleBtn.classList.add('active');
       micStatus.classList.add('listening');
-      micStatusText.textContent = 'Ouvindo microfone...';
+      micStatusText.textContent = 'Filtro de violão ativo';
       tuningFeedbackEl.textContent = 'Toque uma corda...';
 
       processAudioLoop();
