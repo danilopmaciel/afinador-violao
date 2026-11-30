@@ -1,0 +1,16 @@
+{
+  "name": "Afinador de Violão",
+  "short_name": "Afinador",
+  "description": "Afinador de violão online com visualização interativa das cordas e tarraxas.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#12141a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
