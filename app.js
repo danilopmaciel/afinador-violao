@@ -81,7 +81,7 @@
 
   // Estado
   let currentTuningKey = 'standard';
-  let mode = 'auto'; // 'auto' | 'manual'
+  let mode = 'manual'; // 'manual' (corda fixa) | 'auto'
   let activeStringIndex = 0; // 0..5 (6ª corda até 1ª corda)
   let tuningState = 'idle'; // 'idle' | 'flat' | 'in-tune' | 'sharp'
   let lastCents = 0;
@@ -446,17 +446,19 @@
 
   function updateTargetPill() {
     const s = getActiveString();
-    targetPillText.textContent = `${s.num}ª Corda • ${s.pt} (${s.note}) — ${s.freq.toFixed(1)} Hz`;
+    const lockPrefix = mode === 'manual' ? '🔒 ' : '';
+    targetPillText.textContent = `${lockPrefix}${s.num}ª Corda • ${s.pt} (${s.note}) — ${s.freq.toFixed(1)} Hz`;
     targetPill.classList.toggle('in-tune', tuningState === 'in-tune');
   }
 
   function selectString(index, shouldPlay = false) {
     activeStringIndex = index;
+    setMode('manual');
     if (shouldPlay) {
-      setMode('manual');
       playReferenceNote(getActiveString().freq);
     }
     tuningState = 'idle';
+    smoothedFreq = null;
     updateTargetPill();
     renderStringsGrid();
     renderGuitarSvg();
@@ -466,10 +468,11 @@
     mode = nextMode;
     modeAutoBtn.classList.toggle('active', mode === 'auto');
     modeManualBtn.classList.toggle('active', mode === 'manual');
-    modeBadge.textContent = mode === 'auto' ? 'Modo Automático' : 'Modo Manual (Corda Fixa)';
+    modeBadge.textContent = mode === 'auto' ? 'Modo Automático' : '🔒 Corda Fixa';
+    updateTargetPill();
   }
 
-  // Algoritmo YIN para detecção precisa de frequência fundamental (65 Hz - 450 Hz)
+  // Algoritmo YIN para detecção precisa de frequência fundamental (55 Hz - 500 Hz)
   function detectPitchYIN(buffer, sampleRate) {
     const size = buffer.length;
     let rms = 0;
@@ -480,8 +483,8 @@
     if (rms < 0.012) return null;
 
     const halfSize = Math.floor(size / 2);
-    const minTau = Math.floor(sampleRate / 450);
-    const maxTau = Math.min(halfSize - 1, Math.floor(sampleRate / 65));
+    const minTau = Math.floor(sampleRate / 500);
+    const maxTau = Math.min(halfSize - 1, Math.floor(sampleRate / 55));
     if (maxTau <= minTau) return null;
 
     const diff = new Float32Array(maxTau + 1);
@@ -539,7 +542,7 @@
     }
 
     const freq = sampleRate / betterTau;
-    if (!Number.isFinite(freq) || freq < 65 || freq > 450) return null;
+    if (!Number.isFinite(freq) || freq < 55 || freq > 500) return null;
     return freq;
   }
 
@@ -584,9 +587,15 @@
     lastCents = cents;
 
     const noteInfo = freqToNoteInfo(freq);
-    detectedNoteEl.textContent = noteInfo.note;
-    detectedNotePtEl.textContent = noteInfo.pt;
-    detectedFreqEl.textContent = `${freq.toFixed(1)} Hz`;
+    if (mode === 'manual') {
+      detectedNoteEl.textContent = target.note;
+      detectedNotePtEl.textContent = `${target.num}ª Corda (${target.pt})`;
+      detectedFreqEl.textContent = `Ouvindo: ${noteInfo.note} (${freq.toFixed(1)} Hz)`;
+    } else {
+      detectedNoteEl.textContent = noteInfo.note;
+      detectedNotePtEl.textContent = noteInfo.pt;
+      detectedFreqEl.textContent = `${freq.toFixed(1)} Hz`;
+    }
     centsDisplayEl.textContent = `${centsRaw >= 0 ? '+' : ''}${centsRaw.toFixed(0)} cents`;
 
     // Rotação do ponteiro (-50..+50 cents -> -78deg..+78deg)
@@ -735,7 +744,7 @@
   });
 
   // Inicialização
-  updateTargetPill();
+  setMode('manual');
   renderStringsGrid();
   renderGuitarSvg();
 })();
