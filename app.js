@@ -69,14 +69,14 @@
     }
   };
 
-  // Coordenadas das cordas e tarraxas no SVG (viewBox 420x760)
+  // Coordenadas das cordas e tarraxas no SVG focado no braço do violão (viewBox 420x650)
   const STRING_GEOMETRY = [
-    { num: 6, bridgeX: 175, nutX: 185, postX: 184, postY: 98, pegX: 146, pegY: 98, side: 'left' },
-    { num: 5, bridgeX: 189, nutX: 195, postX: 186, postY: 70, pegX: 148, pegY: 70, side: 'left' },
-    { num: 4, bridgeX: 203, nutX: 205, postX: 188, postY: 42, pegX: 150, pegY: 42, side: 'left' },
-    { num: 3, bridgeX: 217, nutX: 215, postX: 232, postY: 42, pegX: 270, pegY: 42, side: 'right' },
-    { num: 2, bridgeX: 231, nutX: 225, postX: 234, postY: 70, pegX: 272, pegY: 70, side: 'right' },
-    { num: 1, bridgeX: 245, nutX: 235, postX: 236, postY: 98, pegX: 274, pegY: 98, side: 'right' }
+    { num: 6, bottomX: 128, nutX: 140, postX: 142, postY: 142, pegX: 84, pegY: 142, side: 'left' },
+    { num: 5, bottomX: 161, nutX: 168, postX: 146, postY: 102, pegX: 88, pegY: 102, side: 'left' },
+    { num: 4, bottomX: 194, nutX: 196, postX: 150, postY: 62, pegX: 92, pegY: 62, side: 'left' },
+    { num: 3, bottomX: 226, nutX: 224, postX: 270, postY: 62, pegX: 328, pegY: 62, side: 'right' },
+    { num: 2, bottomX: 259, nutX: 252, postX: 274, postY: 102, pegX: 332, pegY: 102, side: 'right' },
+    { num: 1, bottomX: 292, nutX: 280, postX: 278, postY: 142, pegX: 336, pegY: 142, side: 'right' }
   ];
 
   // Estado
@@ -208,17 +208,17 @@
       // Base color: cordas graves (6,5,4) bronze, agudas (3,2,1) prata/nylon
       const baseColor = idx < 3 ? '#d6a36b' : '#e2e8f0';
 
-      // Caminho da corda: cavalete -> pestana -> pino da tarraxa
-      const d = `M ${g.bridgeX} 625 L ${g.nutX} 127 L ${g.postX} ${g.postY}`;
+      // Caminho da corda: base do braço -> pestana -> pino da tarraxa
+      const d = `M ${g.bottomX} 616 L ${g.nutX} 187 L ${g.postX} ${g.postY}`;
 
       // Linha visível da corda
       const stringLine = createSvgEl('path', {
         d,
         fill: 'none',
         stroke: isActive ? '#fbbf24' : baseColor,
-        'stroke-width': isActive ? s.thickness + 1.4 : s.thickness,
+        'stroke-width': isActive ? s.thickness + 2.2 : s.thickness + 0.5,
         'stroke-linecap': 'round',
-        opacity: isActive ? '1' : '0.78',
+        opacity: isActive ? '1' : '0.48',
         class: `guitar-string-line ${activeClass}`
       });
 
@@ -227,13 +227,25 @@
         d,
         fill: 'none',
         stroke: 'transparent',
-        'stroke-width': 14,
+        'stroke-width': 22,
         class: 'guitar-string-hit'
       });
       hitArea.addEventListener('click', () => selectString(idx, true));
 
+      // Rótulo com número da corda e nota na base do braço
+      const bottomBadge = createSvgEl('text', {
+        x: g.bottomX,
+        y: 636,
+        'text-anchor': 'middle',
+        fill: isActive ? '#fbbf24' : '#94a3b8',
+        'font-size': isActive ? '13' : '11.5',
+        'font-weight': isActive ? '800' : '600'
+      });
+      bottomBadge.textContent = `${s.num}ª`;
+
       guitarStringsGroup.appendChild(stringLine);
       guitarStringsGroup.appendChild(hitArea);
+      guitarStringsGroup.appendChild(bottomBadge);
 
       // Tarraxa (Tuning Peg)
       const pegGroup = createSvgEl('g', {
@@ -248,7 +260,7 @@
         x2: g.pegX,
         y2: g.pegY,
         stroke: '#94a3b8',
-        'stroke-width': 4,
+        'stroke-width': 5,
         'stroke-linecap': 'round'
       });
 
@@ -256,10 +268,10 @@
       const post = createSvgEl('circle', {
         cx: g.postX,
         cy: g.postY,
-        r: 4.5,
+        r: 6,
         fill: '#e2e8f0',
         stroke: '#1e293b',
-        'stroke-width': 1.2
+        'stroke-width': 1.5
       });
 
       // Anel de destaque quando ativa
@@ -267,10 +279,10 @@
       const pegRing = createSvgEl('circle', {
         cx: g.pegX,
         cy: g.pegY,
-        r: 15,
+        r: 18,
         fill: 'none',
         stroke: ringColor,
-        'stroke-width': 2.5,
+        'stroke-width': 2.8,
         class: 'peg-ring',
         style: `transform-origin: ${g.pegX}px ${g.pegY}px`
       });
@@ -279,21 +291,21 @@
       const pegKnob = createSvgEl('ellipse', {
         cx: g.pegX,
         cy: g.pegY,
-        rx: 10.5,
-        ry: 7.5,
+        rx: 13,
+        ry: 9,
         fill: isActive ? ringColor : '#cbd5e1',
         stroke: '#0f172a',
-        'stroke-width': 1.8
+        'stroke-width': 2
       });
 
-      // Texto da nota dentro/ao lado da tarraxa
+      // Texto da nota ao lado da tarraxa
       const labelX = g.side === 'left' ? g.pegX - 24 : g.pegX + 24;
       const pegLabel = createSvgEl('text', {
         x: labelX,
-        y: g.pegY + 4,
+        y: g.pegY + 4.5,
         'text-anchor': 'middle',
         fill: isActive ? '#ffffff' : '#94a3b8',
-        'font-size': isActive ? '13' : '11.5',
+        'font-size': isActive ? '14' : '12',
         'font-weight': isActive ? '800' : '600'
       });
       pegLabel.textContent = s.label;
@@ -309,7 +321,7 @@
     renderVisualCallout();
   }
 
-  // Renderiza o balão indicador visual apontando para a nota/corda no violão
+  // Renderiza o indicador visual diretamente no braço e na tarraxa ativa
   function renderVisualCallout() {
     visualCalloutGroup.innerHTML = '';
     const s = getActiveString();
@@ -324,28 +336,47 @@
     else if (tuningState === 'flat') statusShort = '↑ Aperte';
     else if (tuningState === 'sharp') statusShort = '↓ Afrouxe';
 
-    // Indicador circular brilhante sobre a boca do violão na corda ativa
-    const highlightCircle = createSvgEl('circle', {
-      cx: g.bridgeX - (g.bridgeX - g.nutX) * 0.28,
-      cy: 482,
-      r: 8,
-      fill: accent,
-      opacity: '0.92',
-      stroke: '#0f1117',
-      'stroke-width': 2
-    });
+    // Posição X da corda na altura da 4ª casa (y = 390)
+    const t = (390 - 187) / (616 - 187);
+    const neckX = g.nutX + (g.bottomX - g.nutX) * t;
 
-    // Badge flutuante na lateral do braço indicando a corda e nota
-    const badgeW = 118;
+    // Marcador brilhante direto sobre a corda no braço do violão
+    const neckHalo = createSvgEl('circle', {
+      cx: neckX,
+      cy: 390,
+      r: 22,
+      fill: accent,
+      opacity: '0.24'
+    });
+    const neckBadge = createSvgEl('circle', {
+      cx: neckX,
+      cy: 390,
+      r: 15,
+      fill: '#171a23',
+      stroke: accent,
+      'stroke-width': 3
+    });
+    const neckText = createSvgEl('text', {
+      x: neckX,
+      y: 394.5,
+      'text-anchor': 'middle',
+      fill: '#f8fafc',
+      'font-size': '12',
+      'font-weight': '900'
+    });
+    neckText.textContent = s.note;
+
+    // Badge flutuante próximo à tarraxa indicando corda, nota e ação
+    const badgeW = 126;
     const badgeH = 44;
-    const badgeX = g.side === 'left' ? 14 : 288;
-    const badgeY = Math.max(18, g.pegY - 22);
+    const badgeX = g.side === 'left' ? 8 : 286;
+    const badgeY = Math.max(12, g.pegY - 62);
 
     const connector = createSvgEl('line', {
-      x1: g.side === 'left' ? badgeX + badgeW : badgeX,
-      y1: badgeY + badgeH / 2,
-      x2: g.side === 'left' ? g.pegX - 18 : g.pegX + 18,
-      y2: g.pegY,
+      x1: badgeX + badgeW / 2,
+      y1: badgeY + badgeH,
+      x2: g.pegX,
+      y2: g.pegY - 14,
       stroke: accent,
       'stroke-width': 2,
       'stroke-dasharray': '3 3'
@@ -382,7 +413,9 @@
     });
     sub.textContent = `${s.pt} • ${statusShort}`;
 
-    visualCalloutGroup.appendChild(highlightCircle);
+    visualCalloutGroup.appendChild(neckHalo);
+    visualCalloutGroup.appendChild(neckBadge);
+    visualCalloutGroup.appendChild(neckText);
     visualCalloutGroup.appendChild(connector);
     visualCalloutGroup.appendChild(rect);
     visualCalloutGroup.appendChild(title);
